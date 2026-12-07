@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f1c1d">
+<title>藥品採購查價臺</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE 專業、冷靜：像交易所報價終端與報紙圖表編輯台的混合
+   IDEA 查價單：一個藥名 → 健保價基準線 → 各院決標單價排成價格梯 → 待查證清單
+   PICTURE 價格梯（水平長條＋健保價基準線），紅色＝待查證
+   COLOUR 深墨綠刊頭、白底、藍綠主色、酒紅警示；夜間同一套色反轉
+   TYPE Noto Sans TC 內文、Libre Franklin 數字、IBM Plex Mono 代碼；LAYOUT 單欄，手機改卡片 */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f4,#0c1314);--card:light-dark(#fff,#142022);--ink:light-dark(#0f1c1d,#e6eeec);--mute:light-dark(#5d6b6b,#93a5a3);--line:light-dark(#dfe5e3,#243436);--teal:light-dark(#0d7680,#4fb3bc);--teal2:light-dark(#e3f1f2,#16333a);--red:light-dark(#990f3d,#ef6b92);--red2:light-dark(#fbe9ef,#3a1622);--head:#0f1c1d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans TC","Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+.num,.kpi b,.price{font-family:"Libre Franklin","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums lining-nums}
+.code{font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:12.5px}
+.wrap{max-width:1240px;margin:auto;padding:0 max(4vw,14px)}
+a{color:var(--teal)}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.mast{background:var(--head);color:#e9f2f0;border-bottom:4px solid #0d7680}
+.mast .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-top:22px;padding-bottom:18px}
+.brand{display:flex;gap:14px;align-items:center}
+.seal{width:46px;height:46px;flex:none}
+.mast h1{margin:0;font:900 clamp(24px,4.4vw,36px)/1.1 "Noto Sans TC",sans-serif;letter-spacing:.04em}
+.mast p{margin:2px 0 0;color:#9fb8b4;font-size:13px}
+.ver{display:flex;gap:6px;flex-wrap:wrap}
+.ver span{border:1px solid #33504f;border-radius:999px;padding:2px 10px;font:500 12px "IBM Plex Mono",monospace;color:#cfe2df;white-space:nowrap}
+.ver b{color:#7fd3da;font-weight:500}
+</style>
+<header class="mast">
+  <div class="wrap">
+    <div class="brand">
+      <svg class="seal" viewBox="0 0 48 48" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="10" fill="#0d7680"/><rect x="11" y="9" width="26" height="30" rx="3" fill="none" stroke="#e9f2f0" stroke-width="2.4"/><path d="M16 17h16M16 23h10M16 29h7" stroke="#e9f2f0" stroke-width="2.4" stroke-linecap="round"/><circle cx="31" cy="31" r="6" fill="#0f1c1d" stroke="#ef6b92" stroke-width="2.4"/><path d="M35.5 35.5l4 4" stroke="#ef6b92" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <div>
+        <h1>藥品採購查價臺</h1>
+        <p>健保價 × 政府電子採購網決標單價 × 待查證清單</p>
+      </div>
+    </div>
+    <div class="ver"><span>版本 <b>v1.6.3</b></span><span>設計日期 <b>2026-12-07</b></span></div>
+  </div>
+</header>
+
+<style>
+.console{margin-top:-1px;background:var(--card);border-bottom:1px solid var(--line)}
+.console .wrap{padding-top:16px;padding-bottom:14px}
+.qrow{display:grid;grid-template-columns:minmax(0,1fr) 170px auto;gap:10px;align-items:end}
+.fld label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.fld input{width:100%;font:inherit;font-size:16px;height:46px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 12px}
+.fld input:focus{border-color:var(--teal)}
+#go{height:46px;padding:0 22px;border:0;border-radius:8px;background:var(--teal);color:#fff;font:700 16px "Noto Sans TC",sans-serif;cursor:pointer;white-space:nowrap}
+#go:disabled{opacity:.55;cursor:wait}
+.status{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--mute)}
+.status i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:6px;vertical-align:1px}
+.status .ok i{background:#2e9e6a}.status .bad i{background:var(--red)}
+.prog{height:3px;background:var(--line);border-radius:2px;margin-top:10px;overflow:hidden}
+.prog div{height:100%;width:0;background:var(--teal);transition:width .3s}
+@media(max-width:640px){.qrow{grid-template-columns:1fr 1fr}.qrow .fld:first-child{grid-column:1/-1}#go{width:100%}}
+</style>
+<section class="console">
+  <div class="wrap">
+    <div class="qrow">
+      <div class="fld"><label for="q">藥品成分或品名</label><input id="q" value="Tirzepatide" placeholder="例如 Tirzepatide、Atorvastatin" autocomplete="off"></div>
+      <div class="fld"><label for="nhi">健保參考價（元／單位）</label><input id="nhi" class="num" type="number" step="0.01" inputmode="decimal" placeholder="自動帶入"></div>
+      <button id="go">查價</button>
+    </div>
+    <div class="status"><span id="nhiStatus"><i></i>健保用藥品項檔讀取中</span><span id="boardStatus"><i></i>公司關聯資料讀取中</span><span id="log" aria-live="polite"></span></div>
+    <div class="prog"><div id="bar"></div></div>
+  </div>
+</section>
+
+<style>
+main{padding:18px 0 8px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--line)}
+.ph h2{margin:0;font:700 18px/1.3 "Noto Sans TC",sans-serif}
+.ph small{color:var(--mute);font-size:12.5px}
+.pb{padding:14px 16px}
+.panel.alert{border-color:var(--red)}
+.panel.alert .ph{background:var(--red2)}
+.panel.alert .ph h2{color:var(--red)}
+.empty{color:var(--mute);font-size:14px;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.kpi{padding:14px 16px;border-right:1px solid var(--line)}
+.kpi:last-child{border-right:0}
+.kpi span{display:block;font-size:12px;color:var(--mute)}
+.kpi b{display:block;font-size:clamp(18px,1.9vw,24px);font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi b.s{font:700 15px/1.4 "Noto Sans TC",sans-serif;white-space:normal}
+.kpi.warn b{color:var(--red)}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi:nth-child(3n){border-right:0}.kpi:nth-child(-n+3){border-bottom:1px solid var(--line)}}
+@media(max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi{border-right:1px solid var(--line)!important;border-bottom:1px solid var(--line)}.kpi:nth-child(2n){border-right:0!important}}
+.flag{display:inline-block;background:var(--red);color:#fff;border-radius:4px;padding:1px 7px;margin:2px 3px 2px 0;font-size:12px;line-height:1.5;white-space:nowrap}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 6px;font-size:12px;color:var(--mute);white-space:nowrap}
+.gap{font-weight:700;white-space:nowrap}.gap.up{color:var(--red)}.gap.dn{color:#2e8a5f}
+.more{margin:0;padding:12px 16px;border-top:1px solid var(--line);text-align:center}
+.btn2{font:600 14px "Noto Sans TC",sans-serif;min-height:38px;padding:0 14px;border:1px solid var(--teal);border-radius:8px;background:transparent;color:var(--teal);cursor:pointer}
+.btn2.on{background:var(--teal);color:#fff}
+</style>
+
+<style>
+/* 價格梯 */
+.ladder .r{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em;gap:10px;align-items:center;padding:5px 0;font-size:13px}
+.ladder .r>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track{position:relative;height:16px;background:var(--teal2);border-radius:3px}
+.track .b{position:absolute;inset:0 auto 0 0;background:var(--teal);border-radius:3px}
+.track .b.f{background:var(--red)}
+.base{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--ink)}
+.ladder .v{text-align:right;font-weight:600}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:0}
+@media(max-width:600px){.ladder .r{grid-template-columns:minmax(0,1fr) 5.5em;grid-template-areas:"n v" "t t";gap:2px 8px}.ladder .r>span:first-child{grid-area:n}.ladder .v{grid-area:v}.track{grid-area:t}}
+</style>
+
+<style>
+/* 標案列：桌面為表格、窄螢幕為卡片 */
+.lh,.ln{display:grid;grid-template-columns:6.4em minmax(0,1.1fr) minmax(0,1.7fr) minmax(0,1fr) 5.6em 7.4em 6.2em 3.6em 7.6em minmax(0,1fr);gap:10px;padding:10px 16px;align-items:start}
+.lh{font-size:12px;color:var(--mute);border-bottom:1px solid var(--line);background:var(--bg)}
+.lh .r,.ln .r{text-align:right}
+.ln{border-bottom:1px solid var(--line);font-size:13.5px}
+.ln:last-child{border-bottom:0}
+.ln .d{color:var(--mute);font-size:12.5px}
+.ln .t{font-weight:500}
+.ln .lk{font-size:12.5px;margin-top:2px;display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center}
+.ln .lk a{white-space:nowrap}
+.ln .price{font-size:16px;font-weight:700;white-space:nowrap}
+.ln .c-q,.ln .c-a,.ln .c-g,.ln .c-b{white-space:nowrap}
+.ln .lbl{display:none}
+.ln .c-m{display:contents}
+.ln .fl{grid-column:3/-1}
+.ln .c-u .d{display:none}
+.verify .ln{background:linear-gradient(90deg,var(--red) 0 3px,transparent 3px)}
+.grp{display:flex;justify-content:space-between;align-items:baseline;gap:8px 14px;flex-wrap:wrap;padding:10px 16px;background:var(--teal2);border-bottom:1px solid var(--line);border-top:1px solid var(--line)}
+.grp b{font:700 15px "Libre Franklin","Noto Sans TC",sans-serif}
+.grp span{font-size:12.5px;color:var(--mute)}
+.grp span em{font-style:normal;color:var(--ink);font-weight:600}
+.spec{display:inline-block;background:var(--teal);color:#fff;border-radius:4px;padding:0 7px;font:600 12px "Libre Franklin",sans-serif;white-space:nowrap}
+.spec.none{background:var(--mute)}
+.seg{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line)}
+.seg button{font:600 13px "Libre Franklin","Noto Sans TC",sans-serif;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.cmp{width:100%;border-collapse:collapse;font-size:13.5px}
+.cmp th{font:500 12px "Noto Sans TC",sans-serif;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+.cmp td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.cmp td.r,.cmp th.r{text-align:right}
+@media(max-width:1080px){
+  .lh{display:none}
+  .ln{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"u p" "t t" "i i" "m m" "w w" "f f";gap:4px 10px;padding:14px 16px}
+  .ln .c-d{display:none}.ln .c-u{grid-area:u}.ln .c-t{grid-area:t}.ln .c-i{grid-area:i}.ln .c-p{grid-area:p;text-align:right}.ln .c-w{grid-area:w}.ln .fl{grid-area:f;grid-column:auto}
+  .ln .c-m{grid-area:m;display:flex;gap:4px 16px;flex-wrap:wrap;font-size:12.5px}
+  .ln .c-m>div{text-align:left}
+  .ln .lbl{display:inline;color:var(--mute);font-size:12px;margin-right:4px}
+  .ln .price{font-size:20px}
+  .ln .c-u .d{display:block}
+}
+@media(max-width:700px){.cmp thead{display:none}.cmp tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 14px;border-bottom:1px solid var(--line)}.cmp td{border:0;padding:0}.cmp td:nth-child(n+3){font-size:12.5px;color:var(--mute);text-align:left}.cmp td:nth-child(2){grid-column:2;grid-row:1}.cmp td[data-l]::before{content:attr(data-l)"　";color:var(--mute)}}
+</style>
+
+<main class="wrap" id="out">
+  <section class="panel"><div class="pb"><p class="empty">輸入藥品成分或品名後按「查價」。查價臺會：① 從健保用藥品項檔找現行健保價；② 搜尋政府電子採購網中標名含此藥的決標案並逐案讀取品項明細；③ 自動掃描指定醫院的藥品合併標案；④ 依紅旗列出待查證採購。</p></div></section>
+</main>
+
+<style>
+.nhit{width:100%;border-collapse:collapse;font-size:13.5px}
+.nhit th{font:500 12px "Noto Sans TC",sans-serif;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+.nhit td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.nhit td.r{text-align:right;white-space:nowrap}
+.nhit tr.sel td{background:var(--teal2)}
+@media(max-width:700px){.nhit thead{display:none}.nhit tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 14px;border-bottom:1px solid var(--line)}.nhit td{border:0;padding:0}.nhit td:nth-child(1){grid-column:1/-1}.nhit td:nth-child(2){grid-column:1/-1;font-weight:500}.nhit td.r{grid-row:1;grid-column:2}.nhit td:nth-child(3),.nhit td:nth-child(4),.nhit td:nth-child(6){font-size:12.5px;color:var(--mute)}.nhit td:last-child{grid-column:1/-1;margin-top:6px}}
+details.src{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:14px}
+details.src summary{cursor:pointer;font-weight:700}
+details.src li{margin:4px 0}
+.foot{border-top:1px solid var(--line);padding:16px 0 28px;font-size:12.5px;color:var(--mute);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#co{scroll-margin-top:12px}
+</style>
+<div class="wrap">
+  <details class="src">
+    <summary>資料來源、紅旗定義與 GitHub 資源</summary>
+    <ul>
+      <li><b>健保價</b>：data.gov.tw「健保用藥品項查詢項目檔」（資料集 23715，健保署），GitHub Actions 每週自動下載為本站 data/nhi_drugs.json。</li>
+      <li><b>標案</b>：<a href="https://pcc-api.openfun.app/">pcc-api.openfun.app</a>（後端 <a href="https://github.com/openfunltd/pcc.g0v.ronny.tw">openfunltd/pcc.g0v.ronny.tw</a>），資料收集自政府電子採購網；每筆「採購網公告」連回該公告原始頁面。機關批次讀取參考 <a href="https://gist.github.com/kiang/c62a3b8948e856e4a125102f8cfeb27f">kiang/listbyunit</a>；前端參考 <a href="https://github.com/ronnywang/pcc-viewer">ronnywang/pcc-viewer</a>；交叉核對可用 <a href="https://github.com/mlwmlw/pcc">mlwmlw/pcc</a>。</li>
+      <li><b>集團歸戶</b>：經濟部商工登記「全國董監事」資料（data/board）。得標與投標廠商之間若①一方為另一方的法人董監事、②由同一法人指派董監事、③有 2 位以上同名董監事、④營業地址相同（同址 8 家以內）；同棟不同樓層（同棟 5 家以內）預設不納入，可在關聯圖點公司後手動勾選納入、⑤總機構與分公司，或共同連到同一家公司，即歸為同一集團。營業地址、資本額、設立日期取自財政部全國營業（稅籍）登記。同名董監事可能是同名不同人，請以商工登記查證。</li>
+      <li><b>代碼與紅旗設計參考</b>：<a href="https://github.com/TWNHIFHIR/pas">TWNHIFHIR/pas</a>、<a href="https://twcore.mohw.gov.tw/ig/twcore/CodeSystem-medication-nhi-tw.html">TW Core IG 健保用藥品項代碼</a>、<a href="https://www.open-contracting.org/2024/06/12/cardinal-an-open-source-library-to-calculate-public-procurement-red-flags/">OCP Cardinal</a>、<a href="https://github.com/open-contracting-extensions/ocds_medicine_extension">OCDS 藥品擴充</a>、<a href="https://github.com/CivicDataLab/himachal-pradesh-health-procurement-OCDS">CivicDataLab 醫療採購績效指數</a>。</li>
+    </ul>
+    <p><b>紅旗</b>：僅一家投標｜決標＝底價｜限制性招標｜曾流標｜同集團共同投標｜設立未滿1年｜資本額不及決標額1/10｜單價高於健保價｜單價高於本次中位數 1.5 倍｜合併標案（標名無藥名，僅明細可見）。</p>
+    <p style="color:var(--mute)">單價＝決標金額 ÷ 預估需求數量（估計值，非實際用量）。健保價先依標名或品名中的劑量比對，比對不到才用參考價。專利藥常只有一家代理商，「僅一家投標」須搭配藥品性質判斷。紅旗為篩選線索，不代表違法。</p>
+  </details>
+  <div class="foot"><span>藥品採購查價臺｜v1.6.3｜2026-12-07</span><span>資料：衛生福利部中央健康保險署、政府電子採購網（經 pcc-api.openfun.app）</span></div>
+</div>
+
+<style>
+/* 集團彙整與關聯圖 */
+.gtab{width:100%;border-collapse:collapse;font-size:13.5px}
+.gtab th{font:500 12px "Noto Sans TC",sans-serif;color:var(--mute);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+.gtab td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+.gtab td.r,.gtab th.r{text-align:right;white-space:nowrap}
+.gtab tr{cursor:pointer}.gtab tr.on td{background:var(--teal2)}
+.gtab .why{font-size:12px;color:var(--mute)}
+.gname{font-weight:700}
+.gchip{display:inline-block;border:1px solid var(--teal);color:var(--teal);border-radius:4px;padding:0 6px;font-size:12px;white-space:nowrap;cursor:pointer;background:transparent;margin-left:4px}
+.graphwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);border-top:1px solid var(--line)}
+.gfig{position:relative;height:560px;background:radial-gradient(circle at 50% 45%,var(--teal2),transparent 70%)}
+.gfig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.gfig .hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--mute);pointer-events:none}
+.gdet{border-left:1px solid var(--line);padding:14px 16px;max-height:560px;overflow:auto;font-size:13.5px}
+.gdet h3{margin:0 0 4px;font:700 17px/1.35 "Noto Sans TC",sans-serif}
+.gdet h4{margin:14px 0 6px;font:600 13px "Noto Sans TC",sans-serif;color:var(--mute)}
+.gdet table{width:100%;border-collapse:collapse;font-size:12.5px}
+.gdet td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.gdet td.r{text-align:right;white-space:nowrap}
+.gdet td:first-child:not(:only-child){white-space:nowrap;color:var(--mute)}
+.glegend{display:flex;gap:14px;flex-wrap:wrap;padding:10px 16px;font-size:12px;color:var(--mute);border-top:1px solid var(--line)}
+.glegend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.node text{font:500 11.5px "Noto Sans TC",sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:3px;pointer-events:none}
+.node{cursor:pointer}
+.link{stroke:var(--mute);stroke-opacity:.45}
+.link.S{stroke-dasharray:4 3}.link.A,.link.B{stroke-dasharray:1 3;stroke-width:2.4}
+.node.sel circle,.node.sel rect,.node.sel path{stroke:var(--ink);stroke-width:3px}
+@media(max-width:900px){.graphwrap{grid-template-columns:1fr}.gfig{height:440px}.gdet{border-left:0;border-top:1px solid var(--line);max-height:none}}
+@media(max-width:700px){.gtab thead{display:none}.gtab tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 14px;border-bottom:1px solid var(--line)}.gtab td{border:0;padding:0}.gtab td:first-child{grid-column:1/-1}.gtab td[data-l]::before{content:attr(data-l)"　";color:var(--mute);font-size:12px}.gtab td.r{text-align:left}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const API='https://pcc-api.openfun.app/api/';
+const SCAN_UNITS=[{id:'3.79.14.14',name:'臺北市立聯合醫院'}]; // 合併標案自動掃描的機關
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{if(v==null)return null;const s=String(v).replace(/[^\d.\-]/g,'');return s===''?null:Number(s)};
+const fmt=(n,d=0)=>n==null||isNaN(n)?'—':Number(n).toLocaleString('zh-TW',{maximumFractionDigits:d});
+const log=t=>{$('#log').textContent=t};
+const prog=p=>{$('#bar').style.width=Math.max(0,Math.min(100,p))+'%'};
+const now=new Date();const rocToday=String(now.getFullYear()-1911)+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0');
+const rocTxt=s=>{s=String(s||'');return s.length>=7?`${s.slice(0,-4)}/${s.slice(-4,-2)}/${s.slice(-2)}`:s};
+let NHI=null,NHIF={};
+let state={q:'',cases:[],failCount:{},nhiHits:[],nhiPick:null,scanMsg:'',showAll:false};
+
+const st=(cls,txt)=>{const e=$('#nhiStatus');e.className=cls;e.innerHTML='<i></i>'+esc(txt)};
+fetch('data/nhi_drugs.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(j=>{
+  NHI=j.rows;j.fields.forEach((f,i)=>NHIF[f]=i);
+  return fetch('data/nhi_meta.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+}).then(m=>{st('ok',`健保用藥品項 ${fmt(NHI.length)} 筆${m.updated?'｜資料更新 '+m.updated:''}`);if(state.q){nhiMatch();render()}})
+.catch(e=>st('bad',`健保用藥品項檔讀取失敗（${e.message}），請手動輸入健保價`));
+
+const nv=(r,k)=>NHIF[k]==null?'':r[NHIF[k]];
+const isCurrent=r=>{const e=String(nv(r,'end')||'');return !e||e>=rocToday};
+function nhiMatch(){
+  state.nhiHits=[];state.nhiPick=null;if(!NHI)return;
+  const q=state.q.toLowerCase();
+  state.nhiHits=NHI.filter(r=>isCurrent(r)&&['en','zh','ing'].some(k=>String(nv(r,k)).toLowerCase().includes(q)));
+  const ps=[...new Set(state.nhiHits.map(r=>nv(r,'price')).filter(p=>p))];
+  if(ps.length===1){state.nhiPick=state.nhiHits[0];$('#nhi').value=ps[0]}else $('#nhi').value='';
+  state.syn=synonyms();
+}
+const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/µg|μg/g,'mcg');
+function specOf(text){
+  const t=norm(text);
+  const ms=[...t.matchAll(/(\d+(?:\.\d+)?)\s*(mcg|mg|g|iu|u)(?![a-z])/g)].map(m=>(+m[1])+m[2]);
+  const vs=[...t.matchAll(/(\d+(?:\.\d+)?)\s*ml(?![a-z])/g)].map(m=>(+m[1])+'ml');
+  return{mass:[...new Set(ms)],vol:[...new Set(vs)]};
+}
+function lineSpec(c,r){
+  const a=specOf(r.item);let mass=a.mass[0]||'',vol=a.vol[0]||'';
+  if(!mass){const b=specOf(rTitle(c.r));if(b.mass.length===1){mass=b.mass[0];if(!vol&&b.vol.length===1)vol=b.vol[0]}}
+  return{mass,vol};
+}
+const specLabel=(m,v)=>m?(m.replace(/([\d.]+)(\D+)/,'$1 $2')+(v?' / '+v.replace('ml',' mL'):'')):'未標示劑量';
+function groupNhi(mass,vol){
+  if(!mass||!state.nhiHits.length)return null;
+  const hits=state.nhiHits.filter(r=>{const t=norm(nv(r,'en')+' '+nv(r,'zh')).replace(/\s+/g,'');return t.includes(mass)&&(!vol||t.includes(vol)||!/\d(\.\d+)?ml/.test(t))});
+  const ps=[...new Set(hits.map(r=>nv(r,'price')).filter(p=>p))];
+  return ps.length===1?ps[0]:null;
+}
+const STOP=new Set(['injection','inj','tablets','tablet','capsules','capsule','solution','film','coated','pen','prefilled','syringe','oral','for','the']);
+function synonyms(){
+  const s=new Set();
+  for(const r of state.nhiHits){
+    const w=norm(nv(r,'en')).split(/[^a-z]+/).find(x=>x.length>=4&&!STOP.has(x));if(w)s.add(w);
+    const z=String(nv(r,'zh')||'').replace(/^["“”「」]+/,'').match(/^[一-鿿]{2,6}/);if(z){let k=z[0];for(let i=0;i<3;i++)k=k.replace(/(注射筆|注射劑|注射液|注射|膜衣錠|持續性藥效錠|錠|膠囊|口服液|筆|劑|液)$/,'');if(k.length>=2)s.add(k)}
+  }
+  s.delete(norm(state.q));return[...s];
+}
+async function getJSON(path){
+  for(let i=0;i<3;i++){
+    try{const r=await fetch(API+path);if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}
+    catch(e){if(i===2)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}
+  }
+}
+const rType=r=>r.brief?.type??r.type??'';
+const rTitle=r=>r.brief?.title??r.title??'';
+const rDate=r=>String(r.date??'');
+const dTxt=d=>d.length===8?`${d.slice(0,4)}-${d.slice(4,6)}-${d.slice(6)}`:d;
+const key=r=>`${r.unit_id}|${r.job_number}`;
+/* 政府電子採購網公告原始頁面 */
+function pccUrl(r){
+  if(r.source_url&&/^https:\/\/web\.pcc\.gov\.tw\//.test(r.source_url))return r.source_url;
+  const fn=String(r.filename||'');
+  if(/^[A-Z]+-\d+-\d+$/.test(fn))return `https://web.pcc.gov.tw/prkms/tender/common/noticeDate/redirectPublic?ds=${encodeURIComponent(rDate(r))}&fn=${encodeURIComponent(fn)}.xml`;
+  const m=fn.match(/^aaa-(\d+)$/);if(m)return `https://web.pcc.gov.tw/prkms/urlSelector/common/atm?pk=${btoa(m[1])}`;
+  return null;
+}
+const apiUrl=c=>`${API}tender?unit_id=${encodeURIComponent(c.r.unit_id)}&job_number=${encodeURIComponent(c.r.job_number)}`;
+
+async function pages(path,label,max=10){
+  const out=[];let page=1,total=1;
+  do{log(`${label}第 ${page} 頁`);const j=await getJSON(`${path}&page=${page}`);out.push(...(j.records||[]));total=j.total_pages||1;page++}while(page<=total&&page<=max);
+  return out;
+}
+function pickCases(records){
+  const latest={};
+  for(const r of records){
+    const k=key(r),t=rType(r);
+    if(t.includes('無法決標'))state.failCount[k]=(state.failCount[k]||0)+1;
+    if(!t.includes('決標公告'))continue;
+    if(!latest[k]||rDate(r)>rDate(latest[k]))latest[k]=r;
+  }
+  return Object.values(latest).sort((a,b)=>rDate(b).localeCompare(rDate(a)));
+}
+function find(d,suffix){for(const k in d)if(k===suffix||k.endsWith(':'+suffix))return d[k];return null}
+function parseDetail(d){
+  const items={},bidders={};
+  for(const k in d){
+    let m=k.match(/決標品項:第(\d+)品項:(.+)$/);
+    if(m){
+      const it=items[m[1]]??={no:+m[1],win:{},lose:{}};
+      const w=m[2].match(/^(未?)得標廠商(\d+):(.+)$/);
+      if(w){const g=w[1]?it.lose:it.win;(g[w[2]]??={})[w[3]]=d[k]}else it[m[2]]=d[k];
+      continue;
+    }
+    m=k.match(/投標廠商:投標廠商(\d+):(.+)$/);
+    if(m)(bidders[m[1]]??={})[m[2]]=d[k];
+  }
+  const bl=Object.values(bidders),idByName={};
+  for(const b of bl)if(b['廠商名稱'])idByName[b['廠商名稱']]=b['廠商代碼'];
+  const rows=[];
+  for(const it of Object.values(items)){
+    const wins=Object.values(it.win);if(!wins.length)wins.push({});
+    for(const w of wins){
+      const qty=num(w['預估需求數量']??it['預估需求數量']),amt=num(w['決標金額']),floor=num(w['底價金額']??it['底價金額']),name=w['得標廠商']||'';
+      rows.push({no:it.no,item:it['品項名稱']||'',unit:it['單位']||'',qty,amt,floor,winner:name,wid:idByName[name]||'',unitPrice:qty>1&&amt?amt/qty:null});
+    }
+  }
+  return{rows:rows.sort((a,b)=>a.no-b.no),bidders:num(find(d,'投標廠商家數'))??(bl.length||null),method:find(d,'招標方式')||'',bl:bl.map(b=>({id:b['廠商代碼']||'',name:b['廠商名稱']||'',win:/是/.test(b['是否得標']||'')}))};
+}
+async function loadCase(c){
+  try{
+    const j=await getJSON(`tender?unit_id=${encodeURIComponent(c.r.unit_id)}&job_number=${encodeURIComponent(c.r.job_number)}`);
+    const recs=(j.records||[]).filter(x=>x.detail),has=x=>Object.keys(x.detail).some(k=>k.includes('決標品項'));
+    const rec=recs.find(x=>rDate(x)===rDate(c.r)&&has(x))||recs.filter(has).sort((a,b)=>rDate(b).localeCompare(rDate(a)))[0]||recs.find(x=>rDate(x)===rDate(c.r));
+    c.p=rec?parseDetail(rec.detail):null;
+  }catch(e){c.err=String(e.message||e)}
+  c.loaded=true;
+}
+async function pool(list,fn,n=3){let i=0;await Promise.all(Array.from({length:n},async()=>{while(i<list.length)await fn(list[i++])}))}
+const matches=(row,q)=>{const t=norm(row.item);return !!q&&(t.includes(norm(q))||(state.syn||[]).some(s=>t.includes(s)))};
+
+function buildLines(){
+  const q=state.q,lines=[],ref=num($('#nhi').value);
+  for(const c of state.cases){
+    if(!c.loaded)continue;
+    const all=c.p?.rows||[];let rows=all.filter(r=>matches(r,q));const fuzzy=!rows.length&&!c.merged;
+    if(!rows.length)rows=c.merged?[]:all;
+    if(!rows.length&&!c.merged)rows=[{item:c.err?'明細讀取失敗':'無品項明細',winner:(c.r.brief?.companies?.names||[]).join('、')}];
+    for(const r of rows)lines.push({c,r,fuzzy,sp:fuzzy?{mass:'',vol:''}:lineSpec(c,r)});
+  }
+  // 依劑量分組：同 mg 只有一種容量時合併；多種容量時再依 mL 拆開
+  const vols={};
+  for(const l of lines)if(!l.fuzzy&&l.sp.mass&&l.sp.vol)(vols[l.sp.mass]??=new Set()).add(l.sp.vol);
+  const groups={};
+  for(const l of lines){
+    let k,label,m=l.sp.mass,v=l.sp.vol;
+    if(l.fuzzy){k='~';label='品名未含查詢字（不列入比較）'}
+    else if(!m){k='~0';label='未標示劑量'}
+    else{const vs=vols[m];if(vs&&vs.size>1){v=v||'?';k=m+'/'+v;label=v==='?'?specLabel(m)+' / 未標示容量':specLabel(m,v)}else{v=v||(vs?[...vs][0]:'');k=m;label=specLabel(m,v)}}
+    const g=groups[k]??={k,label,mass:m,vol:v==='?'?'':v,lines:[],cmp:!k.startsWith('~')||k==='~0'};
+    g.lines.push(l);l.g=g;
+  }
+  const gl=Object.values(groups);
+  for(const g of gl){
+    const gn=groupNhi(g.mass,g.vol);
+    g.nhi=gn?{p:gn,by:'健保 '+g.label}:ref?{p:ref,by:'參考價'}:null;
+    g.priced=g.lines.filter(l=>l.r.unitPrice&&!l.fuzzy).map(l=>l.r.unitPrice).sort((a,b)=>a-b);
+    g.med=g.priced.length?g.priced[Math.floor(g.priced.length/2)]:null;
+    for(const l of g.lines)l.n=l.r.unitPrice&&!l.fuzzy&&g.k!=='~0'?g.nhi:(l.r.unitPrice&&g.k==='~0'&&ref?{p:ref,by:'參考價'}:null);
+  }
+  for(const l of lines){
+    const f=[],p=l.c.p,g=l.g;
+    if(p){if(p.bidders===1)f.push('僅一家投標');if(l.r.amt&&l.r.floor&&l.r.amt===l.r.floor)f.push('決標＝底價');if(/限制性/.test(p.method))f.push('限制性招標')}
+    const fc=state.failCount[key(l.c.r)];if(fc)f.push(`曾流標 ${fc} 次`);
+    if(l.n&&l.r.unitPrice>l.n.p)f.push('高於健保價');
+    if(g.med&&g.priced.length>=4&&!l.fuzzy&&l.r.unitPrice>g.med*1.5)f.push('高於同規格中位數1.5倍');
+    if(l.c.merged)f.push('合併標案');
+    const sg=sameGroupBidders(l.c);if(sg)f.push('同集團共同投標');
+    const pf=profOf(l.r.wid);
+    if(pf){const sd=rocDate(pf[2]),ad=rDate(l.c.r);if(sd&&ad.length===8){const days=(new Date(+ad.slice(0,4),+ad.slice(4,6)-1,+ad.slice(6))-sd)/864e5;if(days>=0&&days<365)f.push('設立未滿1年')}
+      if(pf[1]&&l.r.amt&&pf[1]<l.r.amt/10)f.push('資本額不及決標額1/10')}
+    l.fl=l.fuzzy?[]:f;
+  }
+  state.lastLines=lines;refreshGroupStats(lines);
+  const order=g=>g.k==='~'?2:g.k==='~0'?1:0;
+  gl.sort((a,b)=>order(a)-order(b)||parseFloat(a.mass)-parseFloat(b.mass)||String(a.vol).localeCompare(String(b.vol)));
+  return{lines,groups:gl};
+}
+
+const gapOf=l=>l.n&&l.r.unitPrice?(l.r.unitPrice-l.n.p)/l.n.p*100:null;
+const gapHtml=l=>{const g=gapOf(l);return g==null?'<span class="gap" style="color:var(--mute)">—</span>':`<span class="gap ${g>0?'up':'dn'}">${g>0?'+':''}${fmt(g,1)}%</span>`};
+function lineHtml(l){
+  const {c,r}=l,sp=l.g&&!l.fuzzy?`<span class="spec ${l.g.mass?'':'none'}">${esc(l.g.label)}</span> `:'';
+  return `<article class="ln">
+  <div class="c-d d num">${esc(dTxt(rDate(c.r)))}</div>
+  <div class="c-u">${esc(c.r.unit_name)}<span class="d num">${esc(dTxt(rDate(c.r)))}</span></div>
+  <div class="c-t"><div class="t">${esc(rTitle(c.r))}</div><div class="lk"><span class="code">${esc(c.r.job_number)}</span>${pccUrl(c.r)?`<a href="${esc(pccUrl(c.r))}" target="_blank" rel="noopener">採購網公告 ↗</a>`:''}<a href="${esc(apiUrl(c))}" target="_blank" rel="noopener" style="color:var(--mute)">明細 JSON</a>${c.p?.method?`<span class="chip">${esc(c.p.method)}</span>`:''}</div></div>
+  <div class="c-i">${sp}${esc(r.item)}${l.fuzzy&&c.p?'<div class="d">品名未含查詢字，列出全部品項</div>':''}</div>
+  <div class="c-m">
+    <div class="c-q r num"><span class="lbl">數量</span>${fmt(r.qty)} <span class="d">${esc(r.unit||'')}</span></div>
+    <div class="c-a r num"><span class="lbl">決標</span>${fmt(r.amt)}</div>
+    <div class="c-g r num"><span class="lbl">健保價</span>${l.n?fmt(l.n.p,2):'—'}</div>
+    <div class="c-b r num"><span class="lbl">投標</span>${c.p?.bidders?fmt(c.p.bidders)+' 家':'—'}</div>
+  </div>
+  <div class="c-p r"><div class="price num">${fmt(r.unitPrice,1)}</div>${gapHtml(l)}</div>
+  <div class="c-w">${esc(r.winner)}${r.wid?` <a href="#" class="code" data-co="${esc(r.wid)}">${esc(r.wid)}</a>`:''}${r.wid?gchip(r.wid):''}</div>
+  ${l.fl.length?`<div class="fl">${l.fl.map(x=>`<span class="flag">${esc(x)}</span>`).join('')}</div>`:''}
+  </article>`;
+}
+const head=`<div class="lh"><span>決標日</span><span>機關</span><span>標案／公告</span><span>規格・品項</span><span class="r">數量</span><span class="r">決標金額</span><span class="r">健保價</span><span class="r">投標</span><span class="r">單價｜vs 健保</span><span>得標廠商</span></div>`;
+const grpHead=(g,extra='')=>`<div class="grp"><b>${esc(g.label)}</b><span>${g.cmp?`${g.priced.length} 筆可比較｜中位數 <em class="num">${fmt(g.med,1)}</em>｜區間 <em class="num">${g.priced.length?fmt(g.priced[0])+'–'+fmt(g.priced.at(-1)):'—'}</em>｜健保價 <em class="num">${g.nhi?fmt(g.nhi.p,2):'—'}</em>`:'僅供參考，不列入比較'}${extra}</span></div>`;
+
+function render(){
+  const q=state.q,ref=num($('#nhi').value);
+  const {lines,groups}=buildLines();
+  const cmpG=groups.filter(g=>g.cmp&&g.lines.length);
+  if(state.spec&&!groups.some(g=>g.k===state.spec))state.spec='';
+  const inSel=g=>!state.spec||g.k===state.spec;
+  const selG=groups.filter(inSel);
+  const verifyAll=lines.filter(l=>l.fl.length);
+  const wc={};for(const l of lines)if(l.r.winner&&!l.fuzzy)wc[l.r.winner]=(wc[l.r.winner]||0)+1;
+  const topW=Object.entries(wc).sort((a,b)=>b[1]-a[1])[0];
+  const pend=state.cases.filter(c=>!c.loading).length;
+  const nh=state.nhiHits;
+  const byFlag=(a,b)=>b.fl.length-a.fl.length||rDate(b.c.r).localeCompare(rDate(a.c.r));
+  const verifyHtml=selG.map(g=>{const v=g.lines.filter(l=>l.fl.length).sort(byFlag);return v.length?grpHead(g,`｜待查證 <em>${v.length}</em>`)+v.map(lineHtml).join(''):''}).join('');
+  let shownN=0;const LIM=state.showAll?1e9:60;
+  const detailHtml=selG.map(g=>{const ls=[...g.lines].sort((a,b)=>(b.r.unitPrice||0)-(a.r.unitPrice||0));const part=ls.slice(0,Math.max(0,LIM-shownN));shownN+=part.length;return part.length?grpHead(g)+part.map(lineHtml).join(''):''}).join('');
+  const selCount=selG.reduce((s,g)=>s+g.lines.length,0);
+  const ladderHtml=selG.filter(g=>g.cmp&&g.priced.length).map(g=>{
+    const ls=g.lines.filter(l=>l.r.unitPrice&&!l.fuzzy).sort((a,b)=>b.r.unitPrice-a.r.unitPrice).slice(0,30);
+    const base=g.nhi?.p,max=Math.max(...ls.map(l=>l.r.unitPrice),base||0,1)*1.04;
+    return `<div class="grp" style="margin:12px -16px 6px"><b>${esc(g.label)}</b><span>${base?'虛線＝健保價 <em class="num">'+fmt(base,2)+'</em>':'無對應健保價'}</span></div>`+
+    ls.map(l=>`<div class="r"><span title="${esc(l.c.r.unit_name)}">${esc(l.c.r.unit_name)}</span><div class="track"><div class="b ${l.fl.length?'f':''}" style="width:${(l.r.unitPrice/max*100).toFixed(1)}%"></div>${base?`<div class="base" style="left:${(base/max*100).toFixed(1)}%"></div>`:''}</div><span class="v num">${fmt(l.r.unitPrice)}</span></div>`).join('');
+  }).join('');
+  $('#out').innerHTML=`
+  <section class="panel">
+    <div class="kpis">
+      <div class="kpi"><span>健保參考價</span><b class="num">${fmt(ref,2)}</b></div>
+      <div class="kpi"><span>規格組數</span><b class="num">${cmpG.filter(g=>g.mass).length}</b></div>
+      <div class="kpi"><span>可比較品項</span><b class="num">${cmpG.reduce((s,g)=>s+g.priced.length,0)}</b></div>
+      <div class="kpi"><span>已讀取標案</span><b class="num">${state.cases.filter(c=>c.loaded).length}<small style="font-size:14px;color:var(--mute)"> / ${state.cases.length}</small></b></div>
+      <div class="kpi ${verifyAll.length?'warn':''}"><span>待查證品項</span><b class="num">${verifyAll.length}</b></div>
+      <div class="kpi"><span>最常得標廠商</span><b class="s">${topW?esc(topW[0])+'（'+topW[1]+'）':'—'}</b></div>
+    </div>
+  </section>
+
+  ${cmpG.length?`<section class="panel">
+    <div class="ph"><h2>規格比較｜同劑量才比價</h2><small>依品名或標名中的 mg、mL 分組</small></div>
+    <div style="overflow-x:auto"><table class="cmp"><thead><tr><th>規格</th><th class="r">中位數</th><th class="r">品項</th><th class="r">健保價</th><th class="r">最低</th><th class="r">最高</th><th class="r">最高／最低</th><th class="r">待查證</th></tr></thead><tbody>
+    ${cmpG.map(g=>{const v=g.lines.filter(l=>l.fl.length).length;return `<tr><td><span class="spec ${g.mass?'':'none'}">${esc(g.label)}</span></td><td class="r num" data-l="中位數" style="font-weight:700">${fmt(g.med,1)}</td><td class="r num" data-l="品項">${g.priced.length} / ${g.lines.length}</td><td class="r num" data-l="健保價">${g.nhi?fmt(g.nhi.p,2):'—'}</td><td class="r num" data-l="最低">${g.priced.length?fmt(g.priced[0]):'—'}</td><td class="r num" data-l="最高">${g.priced.length?fmt(g.priced.at(-1)):'—'}</td><td class="r num" data-l="最高／最低">${g.priced.length>1?fmt(g.priced.at(-1)/g.priced[0],2)+' 倍':'—'}</td><td class="r num" data-l="待查證" style="${v?'color:var(--red);font-weight:700':''}">${v}</td></tr>`}).join('')}
+    </tbody></table></div>
+  </section>`:''}
+
+  ${groupPanel()}
+
+  <section class="panel">
+    <div class="ph"><h2>健保品項｜${esc(q)}</h2><small>現行有效 ${nh.length} 筆${nh.length>30?'，顯示前 30 筆':''}${state.syn?.length?'｜同義名：'+esc(state.syn.join('、')):''}</small></div>
+    ${!NHI?'<div class="pb"><p class="empty">健保用藥品項檔尚未載入，請手動輸入健保參考價。</p></div>':nh.length?`<div style="overflow-x:auto"><table class="nhit"><thead><tr><th>健保代碼</th><th>品名</th><th>規格・劑型</th><th>藥商</th><th style="text-align:right">健保價</th><th>生效日</th><th></th></tr></thead><tbody>
+    ${nh.slice(0,30).map((r,i)=>`<tr class="${state.nhiPick===r?'sel':''}"><td class="code">${esc(nv(r,'code'))}</td><td>${esc(nv(r,'en'))}<div style="color:var(--mute);font-size:12.5px">${esc(nv(r,'zh'))}</div></td><td>${esc(nv(r,'spec'))} ${esc(nv(r,'unit'))}・${esc(nv(r,'form'))}</td><td>${esc(nv(r,'maker'))}</td><td class="r num" style="font-weight:700">${fmt(nv(r,'price'),2)}</td><td class="num">${esc(rocTxt(nv(r,'start')))}</td><td><button class="btn2 ${state.nhiPick===r?'on':''}" data-pick="${i}">${state.nhiPick===r?'參考價':'設為參考價'}</button></td></tr>`).join('')}
+    </tbody></table></div>`:'<div class="pb"><p class="empty">找不到現行有效的同名健保品項：可能未納入健保給付，或名稱寫法不同（可改用英文成分名）。</p></div>'}
+  </section>
+
+  ${groups.length>1?`<div class="panel" style="margin-bottom:16px"><div class="seg" role="tablist" aria-label="規格篩選" style="border:0"><button class="${state.spec?'':'on'}" data-spec="">全部規格</button>${groups.map(g=>`<button class="${state.spec===g.k?'on':''}" data-spec="${esc(g.k)}">${esc(g.label)}（${g.lines.length}）</button>`).join('')}</div></div>`:''}
+
+  <section class="panel alert verify">
+    <div class="ph"><h2>待查證採購｜${selG.reduce((s,g)=>s+g.lines.filter(l=>l.fl.length).length,0)} 筆</h2><small>${esc(state.scanMsg||'依規格分組、紅旗數排序')}</small></div>
+    ${verifyHtml?head+verifyHtml:'<div class="pb"><p class="empty">目前沒有符合紅旗條件的品項。</p></div>'}
+  </section>
+
+  ${ladderHtml?`<section class="panel"><div class="ph"><h2>價格梯｜同規格決標單價</h2><small>每組各自比例尺</small></div><div class="pb ladder" style="padding-top:0">${ladderHtml}
+    <div class="legend"><span><i style="background:var(--teal)"></i>決標單價</span><span><i style="background:var(--red)"></i>待查證</span><span><i style="border-left:2px dashed var(--ink);width:2px;border-radius:0"></i>該規格健保價</span></div></div></section>`:''}
+
+  <section class="panel">
+    <div class="ph"><h2>全部決標明細</h2><small>${selCount} 筆品項，依規格分組、單價高到低</small></div>
+    ${detailHtml?head+detailHtml:'<div class="pb"><p class="empty">讀取中…</p></div>'}
+    ${selCount>shownN?`<p class="more"><button class="btn2" id="showAll">顯示全部 ${selCount} 筆</button></p>`:''}
+    ${pend?`<p class="more"><button class="btn2" id="more">再讀取 30 案明細（尚有 ${pend} 案）</button></p>`:''}
+  </section>
+  <section class="panel" id="co" hidden></section>`;
+  drawGraph();
+  $('#more')?.addEventListener('click',async()=>{await loadMore(30);await buildGroups();render()});
+  $('#showAll')?.addEventListener('click',()=>{state.showAll=true;render()});
+}
+
+/* ===== 集團歸戶（全國董監事） ===== */
+const BOARD='data/board/co/';
+const HUBRE=/(部|署|局|處|委員會|基金|政府|國庫|管理會|輔導會|中華民國|臺灣省|台灣省|縣|市|公所|大學)$|(銀行|人壽|保險|證券|票券|投資信託|創業投資|創投|基金會|金融控股|農會|漁會|信用合作社)/;
+fetch('data/board/board_meta.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(m=>{const d=(m.source||'').match(/(\d{7})/);const e=$('#boardStatus');e.className='ok';e.innerHTML='<i></i>'+esc(`公司關聯：董監事 ${d?rocTxt(d[1]):''}${m.tax_source?'＋稅籍登記':''}｜${fmt(m.linked_companies)} 家有關聯`)}).catch(()=>{const e=$('#boardStatus');e.className='bad';e.innerHTML='<i></i>公司關聯資料未載入，集團歸戶停用'});
+const shardCache={};let CODES=null;const codesP=fetch('data/board/codes.json').then(r=>r.ok?r.json():null).then(j=>CODES=j).catch(()=>null);
+const indTxt=a=>(a||[]).map(c=>CODES?.industry?.[c]||c).join('、');
+const orgTxt=c=>typeof c==='number'?(CODES?.org?.[c]??''):String(c||'');
+async function getCo(id){
+  if(!/^\d{8}$/.test(id||''))return null;
+  const k=id.slice(0,2);
+  shardCache[k]??=fetch(BOARD+k+'.json.gz').then(async r=>{
+    if(!r.ok)return{};
+    const buf=await r.arrayBuffer(),b=new Uint8Array(buf);
+    const txt=b[0]===0x1f&&b[1]===0x8b?await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text():new TextDecoder().decode(b);
+    return JSON.parse(txt);
+  }).catch(()=>({}));
+  const s=await shardCache[k];return s[id]||null;
+}
+const LT={P:'母公司／法人董監事',C:'子公司／轉投資',S:'共同董監事',R:'同一法人指派董監事',A:'同一營業地址',B:'同棟不同樓層',H:'總機構／分公司'};
+const rocDate=s=>{s=String(s||'');if(s.length<7)return null;const y=+s.slice(0,-4)+1911;return new Date(y,+s.slice(-4,-2)-1,+s.slice(-2))};
+const profOf=id=>state.grp?.info[id]?.[3]||null;
+async function buildGroups(){
+  const ids=new Map();   // id -> {name, roles:Set}
+  for(const c of state.cases){
+    if(!c.loaded||!c.p)continue;
+    for(const b of c.p.bl||[])if(b.id){const o=ids.get(b.id)??{name:b.name,win:false,bid:0};o.bid++;if(b.win)o.win=true;ids.set(b.id,o)}
+    for(const r of c.p.rows)if(r.wid){const o=ids.get(r.wid)??{name:r.winner,win:true,bid:0};o.win=true;ids.set(r.wid,o)}
+  }
+  const list=[...ids.keys()];
+  const info={};
+  await codesP;await pool(list,async id=>{info[id]=await getCo(id)},6);
+  const keysOf={};   // id -> Map(key -> {label,type,detail})
+  const n2id={};for(const [i,o] of ids)n2id[o.name]=i;
+  for(const id of list){
+    const m=new Map(),d=info[id];
+    m.set('L:'+id,{label:ids.get(id).name,type:'self'});
+    if(d){
+      for(const [o,on,t,det] of d[2]||[]){
+        if(t==='B'){if(state.bSel?.[id]?.has(o))m.set('L:'+o,{label:on,type:'B',detail:'同棟不同樓層（手動納入）',oid:o});continue}
+        m.set('L:'+o,{label:on,type:t,detail:det||(t==='A'?'同一營業地址：'+(d[3]?.[0]||''):LT[t]||''),oid:o});
+      }
+      for(const [,pe,rp] of d[1]||[])if(rp&&!HUBRE.test(rp)){const oid=n2id[rp];if(oid&&oid!==id)m.set('L:'+oid,{label:rp,type:'P',detail:`${rp} 指派 ${pe}`,oid});else if(!oid)m.set('R:'+rp,{label:rp,type:'R',detail:`${rp} 指派 ${pe}`})}
+    }
+    keysOf[id]=m;
+  }
+  const par={};const f=x=>{par[x]??=x;while(par[x]!==x){par[x]=par[par[x]];x=par[x]}return x};
+  const owners=new Map();
+  for(const id of list)for(const k of keysOf[id].keys())(owners.get(k)??owners.set(k,[]).get(k)).push(id);
+  for(const [k,os] of owners)if(os.length>1&&os.length<=40)for(const o of os.slice(1)){const a=f(os[0]),b=f(o);if(a!==b)par[b]=a}
+  const comp={};for(const id of list)(comp[f(id)]??=[]).push(id);
+  const groups=Object.values(comp).map((members,i)=>{
+    const ms=new Set(members),conn=[];
+    for(const [k,os] of owners){const inG=os.filter(o=>ms.has(o));if(inG.length>1)conn.push({k,members:inG,label:keysOf[inG[0]].get(k).label,isMember:k.startsWith('L:')&&ms.has(k.slice(2))})}
+    const top=conn.filter(c=>!c.isMember).sort((a,b)=>b.members.length-a.members.length)[0];
+    const lines=state.lastLines?.filter(l=>l.r.wid&&ms.has(l.r.wid)&&!l.fuzzy)||[];
+    const amt=lines.reduce((s,l)=>s+(l.r.amt||0),0);
+    const winners=members.filter(m=>ids.get(m).win);
+    const hubC={};for(const c of conn)if(c.isMember)hubC[c.k.slice(2)]=(hubC[c.k.slice(2)]||0)+c.members.length;
+    const hub=Object.entries(hubC).sort((a,b)=>b[1]-a[1])[0]?.[0];
+    const short=s=>s.replace(/股份有限公司|有限公司/g,'');
+    const name=members.length>1?(top&&(!hub||top.members.length>=hubC[hub])?short(top.label)+' 集團':short(ids.get(hub||winners[0]||members[0]).name)+' 集團'):ids.get(members[0]).name;
+    return{gid:'G'+i,name,members,conn,amt,lines,winners};
+  }).sort((a,b)=>(b.members.length>1)-(a.members.length>1)||b.amt-a.amt);
+  const gOf={};for(const g of groups)for(const m of g.members)gOf[m]=g;
+  state.grp={ids,info,keysOf,groups,gOf,ready:true};
+  if(state.keepMember&&gOf[state.keepMember]){state.gsel=gOf[state.keepMember].gid;state.keepMember=null}
+  if(!state.gsel||!groups.some(g=>g.gid===state.gsel)){const g=groups.find(g=>g.members.length>1&&g.winners.length)||groups.find(g=>g.winners.length);state.gsel=g?.gid||null}
+}
+function refreshGroupStats(lines){
+  const G=state.grp;if(!G)return;
+  for(const g of G.groups){const ms=new Set(g.members);g.lines=lines.filter(l=>l.r.wid&&ms.has(l.r.wid)&&!l.fuzzy);g.amt=g.lines.reduce((s,l)=>s+(l.r.amt||0),0)}
+}
+function sameGroupBidders(c){
+  const G=state.grp;if(!G||!c.p?.bl)return null;
+  const cnt={};for(const b of c.p.bl){const g=G.gOf[b.id];if(g&&g.members.length>1)(cnt[g.gid]??=new Set()).add(b.id)}
+  const hit=Object.entries(cnt).find(([,s])=>s.size>1);return hit?G.groups.find(g=>g.gid===hit[0]):null;
+}
+const gchip=id=>{const g=state.grp?.gOf[id];return g&&g.members.length>1?`<button class="gchip" data-g="${esc(g.gid)}">${esc(g.name)}</button>`:''};
+
+function groupPanel(){
+  const G=state.grp;if(!G)return state.cases.some(c=>c.loaded)?'<section class="panel"><div class="ph"><h2>集團歸戶</h2><small>查詢完成後比對董監事資料</small></div></section>':'';
+  const multi=G.groups.filter(g=>g.members.length>1&&g.lines.length);
+  const single=G.groups.filter(g=>g.members.length===1&&g.lines.length);
+  const rows=[...multi,...single];
+  const hosp=g=>new Set(g.lines.map(l=>l.c.r.unit_name)).size;
+  const why=g=>{const c=g.conn.filter(x=>!x.isMember).slice(0,3).map(x=>x.label);const d=g.conn.filter(x=>x.isMember).length;return (c.length?'共同連到：'+c.join('、'):'')+(d?(c.length?'；':'')+`成員間直接關聯 ${d} 處`:'')};
+  const sel=G.groups.find(g=>g.gid===state.gsel);
+  return `<section class="panel">
+    <div class="ph"><h2>集團歸戶｜同集團業者合併檢視</h2><small>${multi.length} 個集團、${single.length} 家獨立廠商｜依決標金額排序</small></div>
+    ${rows.length?`<div style="overflow-x:auto"><table class="gtab"><thead><tr><th>集團／廠商</th><th class="r">成員（得標）</th><th class="r">得標品項</th><th class="r">決標金額</th><th class="r">醫院數</th><th class="r">待查證</th><th>歸戶依據</th></tr></thead><tbody>
+    ${rows.map(g=>`<tr class="${g.gid===state.gsel?'on':''}" data-g="${esc(g.gid)}"><td><span class="gname">${esc(g.name)}</span>${g.members.length>1?'':'<div class="why">獨立廠商</div>'}</td><td class="r num" data-l="成員">${g.members.length}（${g.winners.length}）</td><td class="r num" data-l="得標品項">${g.lines.length}</td><td class="r num" data-l="決標金額" style="font-weight:700">${fmt(g.amt)}</td><td class="r num" data-l="醫院">${hosp(g)}</td><td class="r num" data-l="待查證" style="${g.lines.some(l=>l.fl.length)?'color:var(--red);font-weight:700':''}">${g.lines.filter(l=>l.fl.length).length}</td><td class="why">${esc(why(g))}</td></tr>`).join('')}
+    </tbody></table></div>`:'<div class="pb"><p class="empty">得標廠商都沒有統編可比對。</p></div>'}
+  </section>
+  ${sel?`<section class="panel" id="gpanel">
+    <div class="ph"><h2>關聯圖｜${esc(sel.name)}</h2><small>點節點看細節・拖曳移動・雙指或滾輪縮放</small></div>
+    <div class="graphwrap"><div class="gfig" id="gfig"><svg id="gsvg" role="img" aria-label="${esc(sel.name)} 集團關聯圖"></svg><div class="hint">點選節點查看細部資料</div></div><div class="gdet" id="gdet"></div></div>
+    <div class="glegend"><span><i style="background:var(--ink)"></i>集團</span><span><i style="background:var(--teal)"></i>得標廠商</span><span><i style="background:#9aa9a7"></i>僅投標／關係企業</span><span><i style="background:#c9a227;border-radius:2px;transform:rotate(45deg)"></i>共同母公司／指派法人</span><span>實線：持股／指派　虛線：共同董監事　點線：同址</span><span><i style="background:#7a6ad8;border-radius:2px"></i>⌂N＝同棟不同樓層家數（預設不納入，點公司可選擇納入）</span><span><i style="background:var(--teal2);border:2px solid var(--teal);border-radius:3px"></i>得標品項（依規格）</span><span><i style="background:var(--red2);border:2px solid var(--red);border-radius:3px"></i>品項有紅旗</span></div>
+  </section>`:''}`;
+}
+
+function graphData(g){
+  const G=state.grp,nodes=[],links=[],seen=new Map();
+  const add=n=>{if(!seen.has(n.id)){seen.set(n.id,n);nodes.push(n)}return seen.get(n.id)};
+  const multi=g.members.length>1;
+  if(multi)add({id:g.gid,kind:'group',label:g.name,r:22});
+  for(const m of g.members){
+    const o=G.ids.get(m),ls=g.lines.filter(l=>l.r.wid===m);
+    const nb=(G.info[m]?.[2]||[]).filter(x=>x[2]==='B').length;
+    add({id:'c'+m,kind:'co',cid:m,nb,label:o.name.replace(/股份有限公司|有限公司/g,'')+(nb?` ⌂${nb}`:''),win:o.win,r:o.win?12+Math.min(10,Math.sqrt(ls.reduce((s,l)=>s+(l.r.amt||0),0))/600):8});
+    if(multi)links.push({source:g.gid,target:'c'+m,t:'in'});
+    const byspec={};for(const l of ls)(byspec[l.g.k+'|'+l.r.item.slice(0,30)]??=[]).push(l);
+    for(const [k,arr] of Object.entries(byspec)){
+      const id='i'+m+'|'+k,fl=arr.some(l=>l.fl.length),amt=arr.reduce((s,l)=>s+(l.r.amt||0),0);
+      add({id,kind:'item',label:(arr[0].g.mass?arr[0].g.label:arr[0].r.item.slice(0,14))+`｜${arr.length} 案`,lines:arr,fl,r:7+Math.min(12,Math.sqrt(amt)/700)});
+      links.push({source:'c'+m,target:id,t:'item'});
+    }
+  }
+  for(const m of g.members){
+    const sel=state.bSel?.[m];if(!sel?.size)continue;
+    const addr=G.info[m]?.[3]?.[0]||'';const hid='b'+m;
+    add({id:hid,kind:'bldg',cid:m,label:'同棟｜'+addr.replace(/^.{2,3}[市縣]/,'').slice(0,12),full:addr,r:9});
+    links.push({source:'c'+m,target:hid,t:'B',detail:'同棟不同樓層'});
+    for(const o of sel){
+      const on=(G.info[m][2].find(x=>x[0]===o)||[])[1]||o;
+      if(g.members.includes(o))links.push({source:hid,target:'c'+o,t:'B'});
+      else{add({id:'x'+o,kind:'ext',cid:o,label:on.replace(/股份有限公司|有限公司/g,''),r:6});links.push({source:hid,target:'x'+o,t:'B'})}
+    }
+  }
+  for(const c of g.conn){
+    if(c.isMember&&c.members.every(o=>G.keysOf[o].get(c.k)?.type==='B'))continue;
+    if(c.isMember){const a=c.k.slice(2);for(const o of c.members)if(o!==a)links.push({source:'c'+a,target:'c'+o,t:G.keysOf[o].get(c.k)?.type||'S',detail:G.keysOf[o].get(c.k)?.detail});continue}
+    const id='k'+c.k;add({id,kind:'conn',label:c.label.replace(/股份有限公司|有限公司/g,'').slice(0,18),full:c.label,members:c.members,r:9});
+    for(const o of c.members){const d=G.keysOf[o].get(c.k);links.push({source:'c'+o,target:id,t:d?.type||'R',detail:d?.detail})}
+  }
+  return{nodes,links};
+}
+let sim=null;
+function drawGraph(){
+  const G=state.grp,svgEl=$('#gsvg');if(!G||!svgEl||!window.d3)return;
+  const g=G.groups.find(x=>x.gid===state.gsel);if(!g)return;
+  const {nodes,links}=graphData(g);
+  const W=svgEl.clientWidth||600,H=svgEl.clientHeight||440;
+  const svg=d3.select(svgEl);svg.selectAll('*').remove();
+  const root=svg.append('g');
+  const zoom=d3.zoom().scaleExtent([.25,4]).on('zoom',e=>root.attr('transform',e.transform));svg.call(zoom);
+  const css=getComputedStyle(document.documentElement);
+  const C={teal:css.getPropertyValue('--teal').trim()||'#0d7680',red:css.getPropertyValue('--red').trim()||'#990f3d',ink:css.getPropertyValue('--ink').trim()||'#0f1c1d',teal2:css.getPropertyValue('--teal2').trim()||'#e3f1f2',red2:css.getPropertyValue('--red2').trim()||'#fbe9ef'};
+  const link=root.append('g').selectAll('line').data(links).join('line').attr('class',d=>'link '+(d.t||'')).attr('stroke-width',d=>d.t==='item'?1.2:d.t==='in'?1:2);
+  link.append('title').text(d=>d.detail||'');
+  const node=root.append('g').selectAll('g').data(nodes).join('g').attr('class',d=>'node'+(state.nsel===d.id?' sel':''));
+  node.each(function(d){
+    const s=d3.select(this);
+    if(d.kind==='item')s.append('rect').attr('x',-d.r).attr('y',-d.r*.7).attr('width',d.r*2).attr('height',d.r*1.4).attr('rx',3).attr('fill',d.fl?C.red2:C.teal2).attr('stroke',d.fl?C.red:C.teal).attr('stroke-width',1.6);
+    else if(d.kind==='conn')s.append('path').attr('d',`M0,${-d.r} L${d.r},0 L0,${d.r} L${-d.r},0Z`).attr('fill','#c9a227');
+    else if(d.kind==='bldg')s.append('path').attr('d',`M${-d.r},${d.r} V${-d.r*.2} L0,${-d.r} L${d.r},${-d.r*.2} V${d.r}Z`).attr('fill','#7a6ad8');
+    else if(d.kind==='ext')s.append('circle').attr('r',d.r).attr('fill','none').attr('stroke','#7a6ad8').attr('stroke-width',2);
+    else s.append('circle').attr('r',d.r).attr('fill',d.kind==='group'?C.ink:d.win?C.teal:'#9aa9a7').attr('stroke','#fff').attr('stroke-width',1.5);
+    s.append('text').attr('x',d.r+4).attr('y',4).text(d.label);
+    s.append('title').text(d.kind==='co'&&d.nb?`${d.label.replace(/ ⌂\d+$/,'')}｜同棟不同樓層 ${d.nb} 家（預設不納入，點選檢視）`:d.full||d.label);
+  });
+  node.on('click',(e,d)=>{e.stopPropagation();state.nsel=d.id;node.classed('sel',x=>x.id===d.id);showDetail(d)});
+  node.call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null}));
+  sim?.stop();
+  sim=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(d=>d.id).distance(d=>d.t==='item'?70:d.t==='in'?120:140).strength(.6))
+    .force('charge',d3.forceManyBody().strength(d=>d.kind==='item'?-220:d.kind==='group'?-700:-520)).force('center',d3.forceCenter(W/2,H/2)).force('x',d3.forceX(W/2).strength(.03)).force('y',d3.forceY(H/2).strength(.05)).force('collide',d3.forceCollide(d=>d.r+16))
+    .on('tick',()=>{link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);node.attr('transform',d=>`translate(${d.x},${d.y})`)})
+    .on('end',()=>{const xs=nodes.map(n=>n.x),ys=nodes.map(n=>n.y),x0=Math.min(...xs)-30,x1=Math.max(...xs)+130,y0=Math.min(...ys)-30,y1=Math.max(...ys)+30,k=Math.min(1.6,.95/Math.max((x1-x0)/W,(y1-y0)/H));svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k))});
+  const cur=nodes.find(n=>n.id===state.nsel)||nodes.find(n=>n.kind==='group')||nodes[0];showDetail(cur);
+}
+function linesTable(ls){
+  return `<table>${ls.map(l=>`<tr><td>${esc(l.c.r.unit_name)}<div class="d" style="color:var(--mute)">${esc(dTxt(rDate(l.c.r)))}｜${pccUrl(l.c.r)?`<a href="${esc(pccUrl(l.c.r))}" target="_blank" rel="noopener">公告 ↗</a>`:''}</div><div><span class="spec ${l.g.mass?'':'none'}">${esc(l.g.label)}</span> ${esc(l.r.item)}</div>${l.fl.length?`<div>${l.fl.map(x=>`<span class="flag">${esc(x)}</span>`).join('')}</div>`:''}</td><td class="r"><b class="num">${fmt(l.r.unitPrice,1)}</b><div>${gapHtml(l)}</div><div class="num" style="color:var(--mute)">${fmt(l.r.qty)} ${esc(l.r.unit||'')}</div></td></tr>`).join('')}</table>`;
+}
+function bSection(id){
+  const G=state.grp,info=G?.info[id];if(!info)return '';
+  const bl=info[2].filter(x=>x[2]==='B');if(!bl.length)return '';
+  const sel=state.bSel?.[id]||new Set();const inG=o=>G.ids.has(o);
+  return `<h4>同棟不同樓層｜${bl.length} 家${sel.size?`（已納入 ${sel.size} 家）`:'（預設不納入）'}</h4>
+  <p class="mute" style="margin:0 0 6px">地址：${esc(info[3]?.[0]||'')}。同棟可能只是鄰居，勾選後按「納入關係圖」才會當成樞紐並參與集團歸戶。</p>
+  <table>${bl.map(([o,on])=>`<tr><td style="width:28px"><input type="checkbox" data-bchk="${esc(o)}" ${sel.has(o)?'checked':''} aria-label="納入 ${esc(on)}" style="width:20px;height:20px"></td><td><b>${esc(on)}</b> <span class="code">${esc(o)}</span>${inG(o)?' <span class="flag" style="background:var(--teal)">本次也有投標</span>':''}</td></tr>`).join('')}</table>
+  <p style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn2 on" data-bapply="${esc(id)}">納入關係圖</button><button class="btn2" data-ball="${esc(id)}">全選</button>${sel.size?`<button class="btn2" data-bclear="${esc(id)}">全部移除</button>`:''}</p>`;
+}
+function showDetail(d){
+  const box=$('#gdet'),G=state.grp;if(!box||!d)return;
+  const g=G.groups.find(x=>x.gid===state.gsel);
+  if(d.kind==='group'){
+    box.innerHTML=`<h3>${esc(g.name)}</h3><p class="mute">成員 ${g.members.length} 家、得標 ${g.winners.length} 家｜決標金額合計 <b class="num">${fmt(g.amt)}</b></p>
+    <h4>歸戶依據</h4><table>${g.conn.map(c=>{if(c.isMember){const a=c.k.slice(2);return c.members.filter(m=>m!==a).map(m=>{const v=G.keysOf[m].get(c.k);return `<tr><td><b>${esc(G.ids.get(m).name)}</b> → <b>${esc(G.ids.get(a).name)}</b><div style="color:var(--mute)">${esc(LT[v?.type]||'登記關聯')}｜${esc(v?.detail||'')}</div></td></tr>`}).join('')}return `<tr><td>共同連到 <b>${esc(c.label)}</b><div style="color:var(--mute)">${c.members.map(m=>esc(G.ids.get(m).name)).join('、')}</div></td></tr>`}).join('')}</table>
+    <h4>得標品項（${g.lines.length}）</h4>${linesTable(g.lines.slice(0,8))}${g.lines.length>8?`<p class="mute">另有 ${g.lines.length-8} 筆，點各公司或品項節點查看。</p>`:''}`;
+  }else if(d.kind==='co'){
+    const info=G.info[d.cid],o=G.ids.get(d.cid),ls=g.lines.filter(l=>l.r.wid===d.cid);
+    box.innerHTML=`<h3>${esc(o.name)}</h3><p><span class="code">${esc(d.cid)}</span>｜${o.win?'得標廠商':'僅投標'}｜投標 ${o.bid} 案${ls.length?'｜決標 <b class="num">'+fmt(ls.reduce((s,l)=>s+(l.r.amt||0),0))+'</b>':''}</p>
+    <p style="display:flex;gap:12px;flex-wrap:wrap"><a href="#" data-co="${esc(d.cid)}">全國公告紀錄</a><a href="https://data.gcis.nat.gov.tw/od/data/api/5F64D864-61CB-4D0D-8AD9-492047CC1EA6?$format=json&$filter=Business_Accounting_NO%20eq%20${encodeURIComponent(d.cid)}" target="_blank" rel="noopener">商工登記 ↗</a></p>
+    ${info?.[3]?`<h4>稅籍登記</h4><table><tr><td>營業地址</td><td>${esc(info[3][0])}</td></tr><tr><td>資本額</td><td class="num">${fmt(info[3][1])} 元</td></tr><tr><td>設立日期</td><td class="num">${esc(rocTxt(info[3][2]))}</td></tr><tr><td>組織別</td><td>${esc(orgTxt(info[3][3]))}</td></tr><tr><td>行業</td><td>${esc(indTxt(info[3][4]))}</td></tr></table>`:''}
+    ${bSection(d.cid)}
+    ${ls.length?`<h4>得標品項（${ls.length}）</h4>${linesTable(ls)}`:''}
+    <h4>董監事</h4>${info&&info[1].length?`<table>${info[1].map(([t,pe,rp])=>`<tr><td style="white-space:nowrap">${esc(t)}</td><td>${esc(pe)}${rp?`<div style="color:var(--mute)">代表 ${esc(rp)}</div>`:''}</td></tr>`).join('')}</table>`:(info?'<p class="mute">無董監事資料（獨資、合夥或分公司）。</p>':'<p class="mute">查無此統編的登記資料（可能已解散或為外國廠商）。</p>')}
+    ${info&&info[2].filter(x=>x[2]!=='B').length?`<h4>登記關聯（${info[2].filter(x=>x[2]!=='B').length}）</h4><table>${info[2].filter(x=>x[2]!=='B').slice(0,30).map(([oid,on,t,det])=>`<tr><td><b>${esc(on)}</b> <span class="code">${esc(oid)}</span><div style="color:var(--mute)">${esc(LT[t]||t)}${det&&det!==LT[t]?'｜'+esc(det):''}</div></td></tr>`).join('')}</table>`:''}`;
+  }else if(d.kind==='item'){
+    const ls=d.lines,ps=ls.map(l=>l.r.unitPrice).filter(Boolean);
+    box.innerHTML=`<h3>${esc(ls[0].g.label)}｜${esc(ls[0].r.item)}</h3><p class="mute">得標廠商：${esc(ls[0].r.winner)}｜${ls.length} 案｜單價 ${ps.length?fmt(Math.min(...ps))+'–'+fmt(Math.max(...ps)):'—'}｜同規格中位數 ${fmt(ls[0].g.med,1)}</p>${linesTable(ls)}`;
+  }else if(d.kind==='bldg'){
+    box.innerHTML=`<h3>同棟不同樓層</h3><p class="mute">${esc(d.full)}</p>${bSection(d.cid)}`;
+  }else if(d.kind==='ext'){
+    box.innerHTML=`<h3>${esc(d.label)}</h3><p><span class="code">${esc(d.cid)}</span>｜同棟關係企業（手動納入）</p><p><a href="#" data-co="${esc(d.cid)}">全國公告紀錄</a>　<a href="https://data.gcis.nat.gov.tw/od/data/api/5F64D864-61CB-4D0D-8AD9-492047CC1EA6?$format=json&$filter=Business_Accounting_NO%20eq%20${encodeURIComponent(d.cid)}" target="_blank" rel="noopener">商工登記 ↗</a></p>`;
+  }else if(d.kind==='conn'){
+    box.innerHTML=`<h3>${esc(d.full)}</h3><p class="mute">以下成員都和這家公司（或法人）有登記關聯，因此歸為同一集團：</p><table>${d.members.map(m=>{const k=[...G.keysOf[m].entries()].find(([k,v])=>'k'+k===d.id);return `<tr><td><b>${esc(G.ids.get(m).name)}</b><div style="color:var(--mute)">${esc(LT[k?.[1].type]||'')}｜${esc(k?.[1].detail||'')}</div></td></tr>`}).join('')}</table>`;
+  }
+}
+
+async function loadMore(n,list){
+  const next=(list||state.cases.filter(c=>!c.loading)).slice(0,n);
+  next.forEach(c=>c.loading=true);
+  let k=0;await pool(next,async c=>{await loadCase(c);k++;log(`讀取標案明細 ${k}/${next.length}`);prog(k/next.length*100);if(k%3===0)render()});
+  render();
+}
+async function scanUnits(q){
+  const found=[];
+  for(const u of SCAN_UNITS){
+    try{
+      const all=await pages(`listbyunit?unit_id=${encodeURIComponent(u.id)}`,`掃描${u.name}合併標案 `,5);
+      const have=new Set(state.cases.map(c=>key(c.r)));
+      const cand=pickCases(all.filter(r=>/藥/.test(rTitle(r))&&!rTitle(r).toLowerCase().includes(q.toLowerCase()))).filter(r=>!have.has(key(r))).slice(0,60).map(r=>({r,merged:true}));
+      await loadMore(cand.length,cand);
+      const hit=cand.filter(c=>c.p?.rows.some(r=>matches(r,q)));
+      found.push(...hit);
+      state.scanMsg+=`已掃描${u.name} ${cand.length} 個藥品合併標案，${hit.length} 案含此藥。`;
+    }catch(e){state.scanMsg+=`${u.name}合併標案掃描失敗（${e.message}）。`}
+  }
+  return found;
+}
+async function run(){
+  const q=$('#q').value.trim();if(!q)return;
+  $('#go').disabled=true;prog(3);
+  state={q,cases:[],failCount:{},nhiHits:[],nhiPick:null,scanMsg:'',showAll:false,spec:'',syn:[],grp:null,gsel:null,nsel:null,bSel:{},keepMember:null};
+  nhiMatch();
+  try{
+    const list=await pages(`searchbytitle?query=${encodeURIComponent(q)}`,`搜尋「${q}」`);
+    state.cases=pickCases(list).map(r=>({r}));
+    render();await loadMore(30);
+    const extra=await scanUnits(q);state.cases.push(...extra);
+    log('比對董監事關聯、歸戶集團…');await buildGroups();
+    log(`完成｜標名含藥名 ${state.cases.length-extra.length} 案、合併標案 ${extra.length} 案｜集團 ${state.grp?.groups.filter(g=>g.members.length>1).length||0} 個`);prog(100);render();
+  }catch(e){log('查詢失敗：'+e.message+'（請確認頁面放在自己的 GitHub Pages 上）');prog(0)}
+  $('#go').disabled=false;
+}
+async function company(id){
+  const box=$('#co');box.hidden=false;box.innerHTML=`<div class="ph"><h2>得標廠商｜<span class="code">${esc(id)}</span></h2></div><div class="pb"><p class="empty">讀取全國公告紀錄…</p></div>`;box.scrollIntoView({behavior:'smooth'});
+  try{
+    const j=await getJSON(`searchbycompanyid?query=${encodeURIComponent(id)}`);
+    const cnt={};for(const r of j.records||[])cnt[r.unit_name]=(cnt[r.unit_name]||0)+1;
+    const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,10),mx=top[0]?.[1]||1;
+    box.innerHTML=`<div class="ph"><h2>得標廠商｜<span class="code">${esc(id)}</span></h2><small>採購網公告共 <b class="num">${fmt(j.total_records)}</b> 筆</small></div><div class="pb ladder">
+    <p class="empty" style="margin-bottom:8px">最近一頁公告中往來最多的機關：</p>
+    ${top.map(([k,v])=>`<div class="r"><span title="${esc(k)}">${esc(k)}</span><div class="track"><div class="b" style="width:${(v/mx*100).toFixed(1)}%"></div></div><span class="v num">${v} 筆</span></div>`).join('')}
+    <p style="margin:12px 0 0;display:flex;gap:16px;flex-wrap:wrap"><a href="https://data.gcis.nat.gov.tw/od/data/api/5F64D864-61CB-4D0D-8AD9-492047CC1EA6?$format=json&$filter=Business_Accounting_NO%20eq%20${encodeURIComponent(id)}" target="_blank" rel="noopener">商工登記基本資料 ↗</a><a href="${API}searchbycompanyid?query=${encodeURIComponent(id)}" target="_blank" rel="noopener">全部公告 JSON ↗</a></p>
+    <p class="empty" style="margin-top:6px">董監事與地址關聯，請將統編帶入公司關聯圖譜。</p></div>`;
+  }catch(e){box.innerHTML=`<div class="pb"><p class="empty">讀取失敗：${esc(e.message)}</p></div>`}
+}
+document.addEventListener('click',e=>{
+  const co=e.target.closest('[data-co]'),pk=e.target.closest('[data-pick]'),sp=e.target.closest('[data-spec]');
+  if(sp){state.spec=sp.dataset.spec;render();return}
+  const ba=e.target.closest('[data-bapply],[data-bclear],[data-ball]');
+  if(ba){
+    const id=ba.dataset.bapply||ba.dataset.bclear||ba.dataset.ball;
+    if(ba.dataset.ball!=null){document.querySelectorAll('#gdet [data-bchk]').forEach(x=>x.checked=true);return}
+    state.bSel??={};
+    state.bSel[id]=new Set(ba.dataset.bclear!=null?[]:[...document.querySelectorAll('#gdet [data-bchk]:checked')].map(x=>x.dataset.bchk));
+    state.keepMember=id;state.nsel='c'+id;
+    buildGroups().then(render);return;
+  }
+  const gg=e.target.closest('[data-g]');if(gg){e.preventDefault();state.gsel=gg.dataset.g;state.nsel=null;render();$('#gpanel')?.scrollIntoView({behavior:'smooth'});return}
+  if(co){e.preventDefault();company(co.dataset.co)}
+  if(pk){const r=state.nhiHits[+pk.dataset.pick];state.nhiPick=r;$('#nhi').value=nv(r,'price');render()}
+});
+$('#go').addEventListener('click',run);
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')run()});
+$('#nhi').addEventListener('input',()=>state.cases.length&&render());
+}
+</script>
+</body>
+</html>

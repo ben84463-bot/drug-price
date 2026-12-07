@@ -1,0 +1,13 @@
+{
+ "source": "全國董監事CSV_1151203_.csv",
+ "companies": 2020638,
+ "linked_companies": 754263,
+ "links": 771505,
+ "with_tax_profile": 1716640,
+ "tax_source": "BGMOPEN1.csv",
+ "shards": 963,
+ "rules": {
+  "name_limit": 20,
+  "min_shared": 2
+ }
+}
