@@ -47,7 +47,7 @@ a{color:var(--teal)}
         <p>健保價 × 政府電子採購網決標單價 × 待查證清單</p>
       </div>
     </div>
-    <div class="ver"><span>版本 <b>v1.6.3</b></span><span>設計日期 <b>2026-12-07</b></span></div>
+    <div class="ver"><span>版本 <b>v1.6.4</b></span><span>設計日期 <b>2026-12-07</b></span></div>
   </div>
 </header>
 
@@ -194,7 +194,7 @@ details.src li{margin:4px 0}
     <p><b>紅旗</b>：僅一家投標｜決標＝底價｜限制性招標｜曾流標｜同集團共同投標｜設立未滿1年｜資本額不及決標額1/10｜單價高於健保價｜單價高於本次中位數 1.5 倍｜合併標案（標名無藥名，僅明細可見）。</p>
     <p style="color:var(--mute)">單價＝決標金額 ÷ 預估需求數量（估計值，非實際用量）。健保價先依標名或品名中的劑量比對，比對不到才用參考價。專利藥常只有一家代理商，「僅一家投標」須搭配藥品性質判斷。紅旗為篩選線索，不代表違法。</p>
   </details>
-  <div class="foot"><span>藥品採購查價臺｜v1.6.3｜2026-12-07</span><span>資料：衛生福利部中央健康保險署、政府電子採購網（經 pcc-api.openfun.app）</span></div>
+  <div class="foot"><span>藥品採購查價臺｜v1.6.4｜2026-12-07</span><span>資料：衛生福利部中央健康保險署、政府電子採購網（經 pcc-api.openfun.app）</span></div>
 </div>
 
 <style>
@@ -211,7 +211,7 @@ details.src li{margin:4px 0}
 .gfig{position:relative;height:560px;background:radial-gradient(circle at 50% 45%,var(--teal2),transparent 70%)}
 .gfig svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .gfig .hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--mute);pointer-events:none}
-.gdet{border-left:1px solid var(--line);padding:14px 16px;max-height:560px;overflow:auto;font-size:13.5px}
+.gdet{border-left:1px solid var(--line);padding:14px 16px;max-height:560px;overflow-y:auto;overflow-x:hidden;font-size:13.5px;overflow-wrap:anywhere}
 .gdet h3{margin:0 0 4px;font:700 17px/1.35 "Noto Sans TC",sans-serif}
 .gdet h4{margin:14px 0 6px;font:600 13px "Noto Sans TC",sans-serif;color:var(--mute)}
 .gdet table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -252,11 +252,16 @@ fetch('data/nhi_drugs.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status)
 .catch(e=>st('bad',`健保用藥品項檔讀取失敗（${e.message}），請手動輸入健保價`));
 
 const nv=(r,k)=>NHIF[k]==null?'':r[NHIF[k]];
-const isCurrent=r=>{const e=String(nv(r,'end')||'');return !e||e>=rocToday};
+const rocN=+rocToday;
+const isCurrent=r=>{const e=String(nv(r,'end')||'').replace(/\D/g,'');return !e||+e>=rocN};
+const paid=r=>+nv(r,'price')>0;
 function nhiMatch(){
   state.nhiHits=[];state.nhiPick=null;if(!NHI)return;
   const q=state.q.toLowerCase();
-  state.nhiHits=NHI.filter(r=>isCurrent(r)&&['en','zh','ing'].some(k=>String(nv(r,k)).toLowerCase().includes(q)));
+  const all=NHI.filter(r=>['en','zh','ing'].some(k=>String(nv(r,k)).toLowerCase().includes(q)));
+  const cur=all.filter(isCurrent);
+  state.nhiHits=cur.filter(paid);
+  state.nhiInfo={all:all.length,cur:cur.length,zero:cur.length-state.nhiHits.length,hist:all.length-cur.length};
   const ps=[...new Set(state.nhiHits.map(r=>nv(r,'price')).filter(p=>p))];
   if(ps.length===1){state.nhiPick=state.nhiHits[0];$('#nhi').value=ps[0]}else $('#nhi').value='';
   state.syn=synonyms();
@@ -276,7 +281,7 @@ function lineSpec(c,r){
 const specLabel=(m,v)=>m?(m.replace(/([\d.]+)(\D+)/,'$1 $2')+(v?' / '+v.replace('ml',' mL'):'')):'未標示劑量';
 function groupNhi(mass,vol){
   if(!mass||!state.nhiHits.length)return null;
-  const hits=state.nhiHits.filter(r=>{const t=norm(nv(r,'en')+' '+nv(r,'zh')).replace(/\s+/g,'');return t.includes(mass)&&(!vol||t.includes(vol)||!/\d(\.\d+)?ml/.test(t))});
+  const hits=state.nhiHits.filter(r=>{const t=norm(nv(r,'en')+' '+nv(r,'zh')+' '+nv(r,'ing')).replace(/\s+/g,'');return t.includes(mass)&&(!vol||t.includes(vol)||!/\d(\.\d+)?ml/.test(t))});
   const ps=[...new Set(hits.map(r=>nv(r,'price')).filter(p=>p))];
   return ps.length===1?ps[0]:null;
 }
@@ -460,7 +465,7 @@ function render(){
   $('#out').innerHTML=`
   <section class="panel">
     <div class="kpis">
-      <div class="kpi"><span>健保參考價</span><b class="num">${fmt(ref,2)}</b></div>
+      <div class="kpi"><span>健保參考價</span><b class="${ref?'num':'s'}">${ref?fmt(ref,2):NHI&&state.nhiInfo&&!state.nhiInfo.all?'自費藥（無健保價）':'—'}</b></div>
       <div class="kpi"><span>規格組數</span><b class="num">${cmpG.filter(g=>g.mass).length}</b></div>
       <div class="kpi"><span>可比較品項</span><b class="num">${cmpG.reduce((s,g)=>s+g.priced.length,0)}</b></div>
       <div class="kpi"><span>已讀取標案</span><b class="num">${state.cases.filter(c=>c.loaded).length}<small style="font-size:14px;color:var(--mute)"> / ${state.cases.length}</small></b></div>
@@ -479,10 +484,10 @@ function render(){
   ${groupPanel()}
 
   <section class="panel">
-    <div class="ph"><h2>健保品項｜${esc(q)}</h2><small>現行有效 ${nh.length} 筆${nh.length>30?'，顯示前 30 筆':''}${state.syn?.length?'｜同義名：'+esc(state.syn.join('、')):''}</small></div>
+    <div class="ph"><h2>健保品項｜${esc(q)}</h2><small>現行有給付 ${nh.length} 筆${nh.length>30?'，顯示前 30 筆':''}${state.nhiInfo?.zero?`｜支付價 0 者 ${state.nhiInfo.zero} 筆未列`:''}${state.syn?.length?'｜同義名：'+esc(state.syn.join('、')):''}</small></div>
     ${!NHI?'<div class="pb"><p class="empty">健保用藥品項檔尚未載入，請手動輸入健保參考價。</p></div>':nh.length?`<div style="overflow-x:auto"><table class="nhit"><thead><tr><th>健保代碼</th><th>品名</th><th>規格・劑型</th><th>藥商</th><th style="text-align:right">健保價</th><th>生效日</th><th></th></tr></thead><tbody>
     ${nh.slice(0,30).map((r,i)=>`<tr class="${state.nhiPick===r?'sel':''}"><td class="code">${esc(nv(r,'code'))}</td><td>${esc(nv(r,'en'))}<div style="color:var(--mute);font-size:12.5px">${esc(nv(r,'zh'))}</div></td><td>${esc(nv(r,'spec'))} ${esc(nv(r,'unit'))}・${esc(nv(r,'form'))}</td><td>${esc(nv(r,'maker'))}</td><td class="r num" style="font-weight:700">${fmt(nv(r,'price'),2)}</td><td class="num">${esc(rocTxt(nv(r,'start')))}</td><td><button class="btn2 ${state.nhiPick===r?'on':''}" data-pick="${i}">${state.nhiPick===r?'參考價':'設為參考價'}</button></td></tr>`).join('')}
-    </tbody></table></div>`:'<div class="pb"><p class="empty">找不到現行有效的同名健保品項：可能未納入健保給付，或名稱寫法不同（可改用英文成分名）。</p></div>'}
+    </tbody></table></div>`:`<div class="pb"><p class="empty">${(()=>{const i=state.nhiInfo||{};if(!i.all)return `健保用藥品項中（含歷年資料）查無「${esc(q)}」：此藥<b>未收載於健保</b>，屬自費藥品，沒有健保價可比。單價比較改以各醫院決標價互相比較（同規格中位數、最高／最低倍數）。若確定有健保給付，請改用英文成分名再查。`;if(i.zero&&!i.hist)return `查到 ${i.zero} 筆現行品項，但健保支付價為 0（未給付或停用），沒有健保價可比。`;return `查到 ${i.all} 筆歷年品項，但目前都已停止給付（現行有效 0 筆）${i.zero?`，另有 ${i.zero} 筆支付價為 0`:''}。`})()}</p></div>`}
   </section>
 
   ${groups.length>1?`<div class="panel" style="margin-bottom:16px"><div class="seg" role="tablist" aria-label="規格篩選" style="border:0"><button class="${state.spec?'':'on'}" data-spec="">全部規格</button>${groups.map(g=>`<button class="${state.spec===g.k?'on':''}" data-spec="${esc(g.k)}">${esc(g.label)}（${g.lines.length}）</button>`).join('')}</div></div>`:''}
@@ -673,7 +678,7 @@ function drawGraph(){
   sim=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(d=>d.id).distance(d=>d.t==='item'?70:d.t==='in'?120:140).strength(.6))
     .force('charge',d3.forceManyBody().strength(d=>d.kind==='item'?-220:d.kind==='group'?-700:-520)).force('center',d3.forceCenter(W/2,H/2)).force('x',d3.forceX(W/2).strength(.03)).force('y',d3.forceY(H/2).strength(.05)).force('collide',d3.forceCollide(d=>d.r+16))
     .on('tick',()=>{link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);node.attr('transform',d=>`translate(${d.x},${d.y})`)})
-    .on('end',()=>{const xs=nodes.map(n=>n.x),ys=nodes.map(n=>n.y),x0=Math.min(...xs)-30,x1=Math.max(...xs)+130,y0=Math.min(...ys)-30,y1=Math.max(...ys)+30,k=Math.min(1.6,.95/Math.max((x1-x0)/W,(y1-y0)/H));svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k))});
+    .on('end',()=>{const xs=nodes.map(n=>n.x),ys=nodes.map(n=>n.y),x0=Math.min(...xs)-30,x1=Math.max(...xs)+130,y0=Math.min(...ys)-30,y1=Math.max(...ys)+30,k=Math.min(1.1,.95/Math.max((x1-x0)/W,(y1-y0)/H));svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k))});
   const cur=nodes.find(n=>n.id===state.nsel)||nodes.find(n=>n.kind==='group')||nodes[0];showDetail(cur);
 }
 function linesTable(ls){
