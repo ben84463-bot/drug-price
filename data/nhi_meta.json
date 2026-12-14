@@ -1,10 +1,10 @@
 {
- "updated": "2026-12-07",
+ "updated": "2026-12-14",
  "source": "https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-E41001-001",
  "dataset": "https://data.gov.tw/dataset/23715",
  "rows": 225124,
  "codes": 45274,
- "sha": "7c87fbed0df6",
+ "sha": "9d69af369370",
  "header": [
   "異動",
   "藥品代號",
